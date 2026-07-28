@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telegram Mini App - ERP</title>
+    <!-- Telegram Web App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            margin: 0; padding: 15px; 
+            background-color: var(--tg-theme-bg-color, #f4f4f9); 
+            color: var(--tg-theme-text-color, #333);
+        }
+        h2 { text-align: center; margin-bottom: 15px; }
+        .card { 
+            background: var(--tg-theme-secondary-bg-color, #white); 
+            padding: 15px; border-radius: 12px; 
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05); 
+            margin-bottom: 15px; 
+        }
+        label { font-weight: bold; display: block; margin-bottom: 5px; font-size: 14px; }
+        select, button { width: 100%; padding: 12px; margin-top: 5px; border-radius: 8px; border: 1px solid #ccc; font-size: 16px; box-sizing: border-box; }
+        button { background-color: var(--tg-theme-button-color, #28a745); color: var(--tg-theme-button-text-color, white); border: none; font-weight: bold; cursor: pointer; }
+        .menu-items { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+        .item-btn { background-color: #007bff; color: white; padding: 12px; border-radius: 8px; text-align: center; cursor: pointer; font-weight: 500; }
+        ul { list-style-type: none; padding: 0; }
+        li { background: rgba(0,0,0,0.03); margin: 5px 0; padding: 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; }
+        .status { margin-top: 10px; font-weight: bold; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <h2>Restoran ERP</h2>
+    <div id="userInfo" style="text-align: center; margin-bottom: 10px; font-size: 14px; color: gray;"></div>
+
+    <!-- Masa Seçimi -->
+    <div class="card">
+        <label for="tableSelect">Masa Seçin:</label>
+        <select id="tableSelect">
+            <option value="Masa 1">Masa 1</option>
+            <option value="Masa 2">Masa 2</option>
+            <option value="Masa 3">Masa 3</option>
+            <option value="Masa 4">Masa 4</option>
+        </select>
+    </div>
+
+    <!-- Menyu -->
+    <div class="card">
+        <label>Menyu:</label>
+        <div class="menu-items">
+            <div class="item-btn" onclick="addItem('Dana Basdırma', 12)">Dana Basdırma (12 ₼)</div>
+            <div class="item-btn" onclick="addItem('Çörək', 1)">Çörək (1 ₼)</div>
+            <div class="item-btn" onclick="addItem('Kabab', 8)">Kabab (8 ₼)</div>
+            <div class="item-btn" onclick="addItem('Çay', 3)">Çay (3 ₼)</div>
+        </div>
+    </div>
+
+    <!-- Cari Sifariş -->
+    <div class="card">
+        <label>Cari Sifariş:</label>
+        <ul id="orderList"></ul>
+        <p><strong>Cəmi: <span id="totalPrice">0</span> ₼</strong></p>
+        <button onclick="sendOrder()">Sifarişi Təsdiqlə və Göndər</button>
+        <div id="status" class="status"></div>
+    </div>
+
+    <script>
+        // Telegram WebApp obyektini işə salırıq
+        let tg = window.Telegram.WebApp;
+        tg.expand(); // Tətbiqi tam ekran açır
+
+        // Əgər teleqramdan açılıbsa ofisiantın adını göstəririk
+        if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+            document.getElementById('userInfo').innerText = "Ofisiant: " + tg.initDataUnsafe.user.first_name;
+        }
+
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw7UbjRh3s8snfhRd4-SyJAJJjcnbPtFiudxsbDTA5Gj7tMxC6Evbp4LFLMyyuac0M/exec";
+
+        let currentOrder = [];
+        let total = 0;
+
+        function addItem(name, price) {
+            currentOrder.push({ name, price });
+            total += price;
+            updateUI();
+        }
+
+        function updateUI() {
+            const list = document.getElementById('orderList');
+            list.innerHTML = '';
+            currentOrder.forEach((item, index) => {
+                list.innerHTML += `<li>${item.name} - ${item.price} ₼ <span onclick="removeItem(${index})" style="color:red;cursor:pointer; font-weight:bold; padding: 0 5px;">[X]</span></li>`;
+            });
+            document.getElementById('totalPrice').innerText = total;
+        }
+
+        function removeItem(index) {
+            total -= currentOrder[index].price;
+            currentOrder.splice(index, 1);
+            updateUI();
+        }
+
+        function sendOrder() {
+            const table = document.getElementById('tableSelect').value;
+            const statusDiv = document.getElementById('status');
+            const waiterName = (tg.initDataUnsafe && tg.initDataUnsafe.user) ? tg.initDataUnsafe.user.first_name : "Naməlum Ofisiant";
+
+            if (currentOrder.length === 0) {
+                statusDiv.style.color = "red";
+                statusDiv.innerText = "Sifariş siyahısı boşdur!";
+                return;
+            }
+
+            statusDiv.style.color = "blue";
+            statusDiv.innerText = "Göndərilir...";
+
+            const payload = {
+                table: table + " (" + waiterName + ")", // Masanın yanında ofisiantın da adı gedəcək
+                items: currentOrder,
+                total: total,
+                timestamp: new Date().toLocaleString()
+            };
+
+            fetch(GOOGLE_SCRIPT_URL, {
+                method: "POST",
+                mode: "no-cors",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            })
+            .then(() => {
+                statusDiv.style.color = "green";
+                statusDiv.innerText = "Sifariş uğurla göndərildi!";
+                currentOrder = [];
+                total = 0;
+                updateUI();
+                // Telegram-da uğurlu mesaj effekti (vibrasiya)
+                if (tg.HapticFeedback) {
+                    tg.HapticFeedback.notificationOccurred('success');
+                }
+            })
+            .catch(err => {
+                statusDiv.style.color = "red";
+                statusDiv.innerText = "Xəta baş verdi!";
+            });
+        }
+    </script>
+</body>
+</html>
